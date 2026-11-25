@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
 
 import java.util.*;
 import java.util.concurrent.Callable;
@@ -235,11 +236,18 @@ public class EzAAI {
 				}
 			}
 			if(arg.get("-self") != null) {
-				self = Integer.parseInt(arg.get("-self")) != 0;
-				if(self && !input1.equals(input2)) {
-					Prompt.error("Self-comparison with different input files is not allowed.");
-					return -1;
+				Prompt.warning("-self is deprecated and has no effect. Self-comparison is detected automatically from -i and -j; use -exhaustive to calculate all pairs explicitly.");
+			}
+			try {
+				boolean sameInput = Files.isSameFile(new File(input1).toPath(), new File(input2).toPath());
+				boolean exhaustive = arg.get("-exhaustive") != null;
+				self = sameInput && !exhaustive;
+				if(exhaustive && !sameInput) {
+					Prompt.warning("-exhaustive has no effect when -i and -j refer to different inputs. Behavior is identical with or without -exhaustive: all pairs are calculated.");
 				}
+			} catch(IOException e) {
+				Prompt.error("Could not determine whether the input paths refer to the same file or directory.");
+				return -1;
 			}
 			if(arg.get("-id") != null) identity = Double.parseDouble(arg.get("-id"));
 			if(arg.get("-cov") != null) coverage = Double.parseDouble(arg.get("-cov"));
@@ -623,7 +631,10 @@ public class EzAAI {
 				inames = new String[1];
 				inames[0] = ifile.getAbsolutePath();
 			}
-			if(jfile.isDirectory()) {
+			if(self) {
+				jnames = inames;
+			}
+			else if(jfile.isDirectory()) {
 				String[] ls = jfile.list();
 				assert ls != null;
 				jnames = new String[ls.length];
@@ -637,7 +648,7 @@ public class EzAAI {
 			}
 
 			if(self && inames.length <= 1) {
-				Prompt.error("Self-comparison requires directory with at least two files.");
+				Prompt.error("Self-comparison requires directory with at least two files. Use -exhaustive to compare all pairs explicitly.");
 				return -1;
 			}
 			
@@ -1035,8 +1046,9 @@ public class EzAAI {
 			System.out.println(ANSIHandler.wrapper(" Calculate AAI value from protein databases", 'g'));
 			System.out.println();
 		
-			System.out.println(ANSIHandler.wrapper("\n USAGE:", 'Y') + " ezaai calculate -i <INPUT_1> -j <INPUT_2> -o <OUTPUT> [-p <PROGRAM> -t <THREAD> -id <IDENTITY> -cov <COVERAGE> -mtx <MTX_OUTPUT>]");
+			System.out.println(ANSIHandler.wrapper("\n USAGE:", 'Y') + " ezaai calculate -i <INPUT_1> -j <INPUT_2> -o <OUTPUT> [-p <PROGRAM> -t <THREAD> -id <IDENTITY> -cov <COVERAGE> -mtx <MTX_OUTPUT> -exhaustive]");
 			System.out.println();
+			System.out.println(" Identical inputs automatically use self-comparison: calculate each distinct pair once, mirror results, and set diagonal AAI to 100%.");
 
 			String indent = String.valueOf(15);
 			System.out.println(ANSIHandler.wrapper("\n Required options", 'Y'));
@@ -1051,7 +1063,7 @@ public class EzAAI {
 			System.out.printf(" %-"+indent+"s%s%n", "-p      ", "Customize calculation program [mmseqs / diamond / blastp] (default: mmseqs)");
 			System.out.printf(" %-"+indent+"s%s%n", "-t      ", "Number of CPU threads to use (default: 10)");
 			System.out.printf(" %-"+indent+"s%s%n", "-tmp    ", "Custom temporary directory (default: /tmp/ezaai)");
-			System.out.printf(" %-"+indent+"s%s%n", "-self   ", "Assume self-comparison; -i and -j must be identical [0 / 1] (default: 0)");
+			System.out.printf(" %-"+indent+"s%s%n", "-exhaustive", "Calculate all pairs, including both directions and diagonal comparisons, even for identical inputs (no effect for different inputs)");
 			System.out.printf(" %-"+indent+"s%s%n", "-id     ", "Minimum identity threshold for AAI calculations [0 - 1.0] (default: 0.4)");
 			System.out.printf(" %-"+indent+"s%s%n", "-cov    ", "Minimum query coverage threshold for AAI calculations [0 - 1.0] (default: 0.5)");
 			System.out.printf(" %-"+indent+"s%s%n", "-match  ", "Path to write a result of matched CDS names");
